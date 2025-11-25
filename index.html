@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MiAgendaWeb — Agenda de Tareas</title>
+  <meta name="description" content="MiAgendaWeb - agenda simple en español." />
+  <style>
+    :root{
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --primary: #0b78d1;
+      --accent: #2fb36d;
+      --muted: #7b8794;
+      --radius: 12px;
+      --shadow: 0 6px 18px rgba(11,120,209,0.08);
+      --text: #102027;
+      --danger: #e05252;
+      --glass: rgba(255,255,255,0.7);
+    }
+    /* Dark theme variables (will toggle) */
+    [data-theme="dark"]{
+      --bg: #0f1115;
+      --card: #141618;
+      --primary: #4da3ff;
+      --accent: #40d67c;
+      --muted: #a8b0bb;
+      --text: #e6eef8;
+      --glass: rgba(26,29,34,0.7);
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, Arial, sans-serif;
+      background: linear-gradient(125deg,#e9f1ff,#f9fbff);
+      color:var(--text);
+      padding:24px;
+      transition: background .25s, color .25s;
+    }
+
+    .app{ max-width:960px; margin:0 auto; display:grid; gap:18px; }
+
+    header{
+      display:flex; align-items:center; gap:14px;
+      position: sticky; top: 10px; z-index: 40;
+      background: transparent;
+      padding: 6px 0;
+      backdrop-filter: blur(6px);
+    }
+    .logo{
+      width:64px; height:64px; border-radius:14px; display:grid; place-items:center;
+      background:var(--glass); box-shadow:var(--shadow);
+    }
+    .brand h1{ margin:0; font-size:20px; }
+    .brand p{ margin:0; color:var(--muted); font-size:13px; }
+
+    .card{
+      background:var(--card);
+      border-radius:var(--radius);
+      padding:16px;
+      box-shadow:var(--shadow);
+    }
+
+    /* form */
+    .form-row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    input[type="text"], input[type="date"], select{
+      flex:1; padding:10px; border-radius:8px; border:1px solid #e4e9ef; font-size:14px;
+      background: transparent; color: inherit;
+    }
+    button.primary{ background:var(--primary); color:white; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; }
+    button.ghost{ background:transparent; border:1px solid rgba(0,0,0,0.06); padding:8px 10px; border-radius:8px; cursor:pointer; }
+
+    .controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .filters{ display:flex; gap:6px; }
+    .filters button{ padding:6px 10px; border-radius:8px; border:none; background:#f3f7fb; cursor:pointer; }
+    .filters button.active{ background:var(--primary); color:white; }
+
+    #taskList{ list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+    .task{
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px; border-radius:10px; border:1px solid #f0f3f7;
+      transition: transform .18s ease, opacity .18s ease, background .2s;
+      background:var(--card);
+    }
+    .task:hover{ transform: translateY(-2px); }
+    .meta{ display:flex; gap:10px; align-items:center; flex:1; min-width:0; }
+    .title{ font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .small{ font-size:13px; color:var(--muted); white-space:nowrap; }
+    .actions button{ margin-left:8px; }
+
+    .completed .title{ text-decoration: line-through; color:#98a2ad; }
+    .completed{ opacity:0.75; }
+
+    /* priority visual */
+    .prio-urgente{ border-left:6px solid #e05252; }
+    .prio-alta{ border-left:6px solid #ff8a4b; }
+    .prio-normal{ border-left:6px solid var(--primary); }
+    .prio-baja{ border-left:6px solid var(--accent); }
+
+    /* small animations */
+    .fade-out{ opacity:0; transform: translateX(16px) scale(.99); transition: opacity .26s, transform .26s; }
+
+    /* responsive */
+    @media (max-width:640px){
+      .form-row{ flex-direction:column; gap:8px; }
+      header{ gap:10px; }
+      .meta{ flex-direction:column; align-items:flex-start; gap:6px; }
+      .actions{ display:flex; gap:6px; }
+    }
+
+    footer{ text-align:center; color:var(--muted); font-size:13px; margin-top:8px; }
+  </style>
+</head>
+<body>
+
+<div class="app" id="app-root" data-theme="light">
+
+  <header>
+<div class="logo card" aria-hidden="true">
+<!-- SVG calendario + check -->
+<svg width="42" height="42" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<rect x="6" y="12" width="52" height="44" rx="6" fill="#ffffff" stroke="#E6F0FA" />
+<rect x="6" y="6" width="52" height="14" rx="4" fill="var(--primary)" />
+<rect x="14" y="2" width="6" height="12" rx="3" fill="#ffffff" />
+<rect x="44" y="2" width="6" height="12" rx="3" fill="#ffffff" />
+<path d="M20 36l8 8 18-18" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+    </div>
+    <div class="brand">
+      <h1>MiAgendaWeb</h1>
+      <p>Agenda simple y gratuita — organiza tus tareas en segundos</p>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <button id="themeToggle" class="ghost" title="Modo oscuro/claro">Modo oscuro</button>
+    </div>
+  </header>
+
+  <!-- add -->
+  <section class="card" aria-labelledby="addTaskTitle">
+    <h2 id="addTaskTitle" style="margin-top:0">Agregar tarea</h2>
+    <div class="form-row" role="form">
+      <input id="taskInput" type="text" placeholder="Título de la tarea..." aria-label="Título de la tarea">
+      <input id="dateInput" type="date" aria-label="Fecha límite (opcional)">
+      <select id="priorityInput" aria-label="Prioridad">
+        <option value="alta" selected>Urgente</option>
+        <option value="normal">Normal</option>
+        <option value="baja">Opcional</option>
+      </select>
+      <button class="primary" id="addBtn">Agregar</button>
+    </div>
+    <p class="small" style="margin-top:8px">Presioná Enter en el campo para agregar rápido.</p>
+  </section>
+
+  <!-- controls -->
+  <section class="card">
+    <div class="controls">
+      <div class="filters" role="tablist" aria-label="Filtros de tareas">
+        <button class="filter active" data-filter="all">Todas</button>
+        <button class="filter" data-filter="pending">Pendientes</button>
+        <button class="filter" data-filter="completed">Completadas</button>
+      </div>
+
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <input id="search" type="text" placeholder="Buscar..." style="padding:8px;border-radius:8px;border:1px solid #e6edf6">
+        <button id="exportBtn" class="ghost" title="Exportar tareas">Exportar</button>
+        <button id="importBtn" class="ghost" title="Importar tareas">Importar</button>
+        <button id="clearAll" class="ghost" title="Eliminar todas las tareas">Limpiar</button>
+      </div>
+    </div>
+
+    <ul id="taskList" aria-live="polite"></ul>
+    <p id="noTasks" class="small" style="text-align:center;margin-top:12px;display:none">No hay tareas. Agregá una para comenzar.</p>
+  </section>
+
+  <section id="about" class="card" style="margin-top:20px">
+    <h2>Acerca de los autores</h2>
+    <p>MiAgendaWeb es una aplicación desarrollada por<strong> Diego Díaz</strong> y <strong>Thiago Murua</strong>, </strong>enfocada en brindar una experiencia rápida, ordenada y moderna para la gestión de tareas.
+El proyecto combina simplicidad, diseño limpio y funciones inteligentes pensadas para facilitar el día a día.
+Seguimos mejorando continuamente para ofrecer una agenda digital confiable y agradable de usar.</p>
+  </section>
+
+  <footer>
+    Hecho con ❤️ por <strong>Diego Díaz</strong> y <strong>Thiago Murua</strong> — MiAgendaWeb • 2025
+  </footer>
+</div>
+
+<!-- Audio (no mostrar) -->
+<script>
+  // Inline JS to ensure all elements exist when script runs (defer-like)
+  (function(){
+    // ---------------- storage & state ----------------
+    const STORAGE_KEY = 'miagenda_tasks_v2';
+    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const themeKey = 'miagenda_theme_v1';
+
+    // ---------------- DOM refs ----------------
+    const appRoot = document.getElementById('app-root');
+    const taskListEl = document.getElementById('taskList');
+    const noTasksEl = document.getElementById('noTasks');
+    const taskInput = document.getElementById('taskInput');
+    const dateInput = document.getElementById('dateInput');
+    const priorityInput = document.getElementById('priorityInput');
+    const addBtn = document.getElementById('addBtn');
+    const filters = document.querySelectorAll('.filter');
+    const searchInput = document.getElementById('search');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const clearAllBtn = document.getElementById('clearAll');
+    const themeToggle = document.getElementById('themeToggle');
+
+    // ---------------- sounds ----------------
+    const sounds = {
+      add: new Audio('https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg'),
+      complete: new Audio('https://actions.google.com/sounds/v1/cartoon/pop.ogg'),
+      delete: new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg')
+    };
+    Object.values(sounds).forEach(s => { s.preload = 'auto'; s.load(); });
+
+    function playSound(type){
+      try{
+        const s = sounds[type];
+        if(!s) return;
+        s.pause();
+        s.currentTime = 0;
+        const p = s.play();
+        if(p && typeof p.catch === 'function'){
+          p.catch(()=>{/* autoplay blocked until user interaction */});
+        }
+      }catch(e){ /* ignored */ }
+    }
+
+    // ---------------- notifications ----------------
+    if("Notification" in window && Notification.permission !== 'granted'){
+      Notification.requestPermission().catch(()=>{});
+    }
+    function notify(text){
+      try{
+        if("Notification" in window && Notification.permission === 'granted'){
+          new Notification('MiAgendaWeb', { body: text, icon: 'https://cdn-icons-png.flaticon.com/512/3209/3209993.png' });
+        }
+      }catch(e){}
+    }
+
+    // check today tasks every minute (only if there are any)
+    setInterval(()=>{
+      if(!tasks || tasks.length===0) return;
+      const hoy = new Date().toISOString().slice(0,10);
+      tasks.filter(t=>t.date===hoy && !t.completed).forEach(t=> notify('Tarea para hoy: '+ t.text));
+    }, 60000);
+
+    // ---------------- helpers ----------------
+    function save(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+    function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+    // ---------------- theme ----------------
+    function applyTheme(theme){
+      appRoot.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+      localStorage.setItem(themeKey, theme);
+      themeToggle.textContent = theme === 'dark' ? 'Modo claro' : 'Modo oscuro';
+    }
+    // restore theme
+    const savedTheme = localStorage.getItem(themeKey) || (window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    applyTheme(savedTheme);
+    themeToggle.addEventListener('click', ()=> applyTheme(appRoot.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+
+    // ---------------- render ----------------
+    function getActiveFilter(){
+      const f = document.querySelector('.filter.active');
+      return f ? f.dataset.filter : 'all';
+    }
+
+    function renderTasks(){
+      const q = (searchInput.value || '').toLowerCase();
+      const filter = getActiveFilter();
+      taskListEl.innerHTML = '';
+      let visible = tasks.slice(); // copy
+
+      // filter by search
+      if(q) visible = visible.filter(t => (t.text || '').toLowerCase().includes(q));
+
+      // filter by tab
+      if(filter === 'pending') visible = visible.filter(t => !t.completed);
+      if(filter === 'completed') visible = visible.filter(t => t.completed);
+
+      if(visible.length === 0){
+        noTasksEl.style.display = 'block';
+        return;
+      } else {
+        noTasksEl.style.display = 'none';
+      }
+
+      visible.forEach(t => {
+        const li = document.createElement('li');
+        li.className = 'task' + (t.completed ? ' completed' : '');
+        li.setAttribute('data-id', t.id);
+
+        // priority class
+        if(t.priority === 'urgente') li.classList.add('prio-urgente');
+        if(t.priority === 'alta') li.classList.add('prio-alta');
+        if(t.priority === 'normal') li.classList.add('prio-normal');
+        if(t.priority === 'baja') li.classList.add('prio-baja');
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = t.text;
+
+        const small = document.createElement('div');
+        small.className = 'small';
+        small.textContent = (t.date ? formatDate(t.date) + ' • ' : '') + (t.priority ? prettyPriority(t.priority) : '');
+
+        meta.appendChild(title);
+        meta.appendChild(small);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+
+        const doneBtn = document.createElement('button');
+        doneBtn.className = 'ghost';
+        doneBtn.title = 'Marcar/Desmarcar';
+        doneBtn.textContent = t.completed ? 'Desmarcar' : 'Completar';
+        doneBtn.addEventListener('click', ()=> toggleComplete(t.id));
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'ghost';
+        editBtn.title = 'Editar';
+        editBtn.textContent = 'Editar';
+        editBtn.addEventListener('click', ()=> editTask(t.id));
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'ghost';
+        delBtn.title = 'Eliminar';
+        delBtn.textContent = 'Borrar';
+        delBtn.addEventListener('click', ()=> deleteTask(t.id));
+
+        actions.appendChild(doneBtn);
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+
+        li.appendChild(meta);
+        li.appendChild(actions);
+        taskListEl.appendChild(li);
+      });
+    }
+
+    function formatDate(d){
+      try{
+        const D = new Date(d);
+        return D.toLocaleDateString();
+      }catch(e){ return d; }
+    }
+    function prettyPriority(p){
+      if(p === 'urgente') return 'Urgente';
+      if(p === 'alta') return 'Alta';
+      if(p === 'normal') return 'Normal';
+      if(p === 'baja') return 'Baja';
+      return p;
+    }
+
+    // ---------------- actions ----------------
+    function addTask(){
+      const text = taskInput.value.trim();
+      if(!text) { taskInput.focus(); return; }
+      const t = { id: uid(), text, date: dateInput.value || null, priority: priorityInput.value || 'normal', completed: false, created: new Date().toISOString() };
+      tasks.unshift(t);
+      save();
+      renderTasks();
+      // animation + sound + notification
+      requestAnimationFrame(()=> animateAddById(t.id));
+      playSound('add');
+      if(t.date === new Date().toISOString().slice(0,10)) notify('Tarea para hoy: ' + t.text);
+      taskInput.value = '';
+      dateInput.value = '';
+    }
+
+    function toggleComplete(id){
+      const t = tasks.find(x=> x.id === id);
+      if(!t) return;
+      t.completed = !t.completed;
+      save();
+      renderTasks();
+      requestAnimationFrame(()=> animateCompleteById(id));
+      playSound('complete');
+    }
+
+    function editTask(id){
+      const t = tasks.find(x=> x.id === id);
+      if(!t) return;
+      const newText = prompt('Editar tarea', t.text);
+      if(newText === null) return;
+      t.text = newText.trim() || t.text;
+      save();
+      renderTasks();
+    }
+
+    function deleteTask(id){
+      const li = document.querySelector('li[data-id="'+id+'"]');
+      if(li){
+        li.classList.add('fade-out');
+        playSound('delete');
+        setTimeout(()=> {
+          tasks = tasks.filter(x=> x.id !== id);
+          save();
+          renderTasks();
+        }, 280);
+      } else {
+        if(!confirm('¿Eliminar esta tarea?')) return;
+        tasks = tasks.filter(x=> x.id !== id);
+        save();
+        renderTasks();
+      }
+    }
+
+    function exportTasks(){
+      const data = JSON.stringify(tasks, null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'miagenda_tasks.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function importTasks(){
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json';
+      input.onchange = e => {
+        const file = e.target.files[0];
+        if(!file) return;
+        const fr = new FileReader();
+        fr.onload = ev => {
+          try{
+            const imported = JSON.parse(ev.target.result);
+            if(!Array.isArray(imported)) throw new Error('Formato inválido');
+            // merge by id (avoid duplicates)
+            const map = new Map(tasks.map(t => [t.id, t]));
+            imported.forEach(t => { if(t.id && !map.has(t.id)) map.set(t.id, t); });
+            tasks = Array.from(map.values());
+            save();
+            renderTasks();
+            alert('Importación completada');
+          }catch(err){
+            alert('Error al importar: ' + (err.message || err));
+          }
+        };
+        fr.readAsText(file);
+      };
+      input.click();
+    }
+
+    function clearAll(){
+      if(!confirm('Eliminar todas las tareas?')) return;
+      tasks = [];
+      save();
+      renderTasks();
+    }
+
+    // ---------------- animations ----------------
+    function animateAddById(id){
+      const el = document.querySelector('li[data-id="'+id+'"]');
+      if(!el) return;
+      el.style.transform = 'scale(1.04)';
+      setTimeout(()=> el.style.transform = 'scale(1)', 240);
+    }
+    function animateCompleteById(id){
+      const el = document.querySelector('li[data-id="'+id+'"]');
+      if(!el) return;
+      el.style.transform = 'translateX(6px)';
+      setTimeout(()=> el.style.transform = 'translateX(0)', 160);
+    }
+
+    // ---------------- events binding ----------------
+    addBtn.addEventListener('click', addTask);
+    taskInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') addTask(); });
+    filters.forEach(btn => btn.addEventListener('click', (e) => {
+      filters.forEach(f => f.classList.remove('active'));
+      e.currentTarget.classList.add('active');
+      renderTasks();
+    }));
+    searchInput.addEventListener('input', renderTasks);
+    exportBtn.addEventListener('click', exportTasks);
+    importBtn.addEventListener('click', importTasks);
+    clearAllBtn.addEventListener('click', clearAll);
+
+    // ---------------- keyboard accessibility note ----------------
+    // allow space/enter to activate filter buttons if focused
+    document.querySelectorAll('.filter').forEach(f=>{
+      f.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f.click(); }
+      });
+    });
+
+    // initial render
+    renderTasks();
+
+    // expose for debugging (optional)
+    window.MiAgenda = { addTask, toggleComplete, editTask, deleteTask, tasks };
+
+    // ensure at least one user interaction to enable audio play on some browsers
+    document.addEventListener('click', function once(){ document.removeEventListener('click', once); /* nothing else */ });
+
+  })();
+</script>
+</body>
+</html>
